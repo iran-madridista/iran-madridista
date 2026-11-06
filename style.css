@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1426"><meta name="description" content="ایران مادریدیستا؛ مسابقات، اخبار و آمار رئال مادرید">
+  <title>اخبار | Iran Madridista</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/images/crest.svg">
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <script defer src="../assets/js/config.js"></script><script defer src="../assets/js/news-data.js"></script><script defer src="../assets/js/app.js"></script><script defer src="../assets/js/pages.js"></script>
+</head>
+<body data-page="news">
+<header id="site-header"></header>
+
+<main><section class="page-hero"><div class="container"><div class="breadcrumbs">خانه / اخبار</div><h1>اخبار رئال مادرید</h1><p>مطالب این بخش باید پیش از انتشار با منبع معتبر بررسی شوند.</p></div></section><section class="page-content"><div class="container"><div class="api-help" style="margin:0 0 18px"><b>منبع رسمی باشگاه</b><span>برای بررسی خبرهای رسمی، وب‌سایت رئال مادرید را ببین. این سایت خبرها را بدون تأیید خودکار بازنشر نمی‌کند.</span><a href="https://www.realmadrid.com/en-US/news" target="_blank" rel="noopener">بازکردن اخبار رسمی ↗</a></div><div id="news-list" class="stack-list"></div></div></section></main>
+<footer class="footer"><div id="site-footer"></div></footer>
+
+</body></html>
