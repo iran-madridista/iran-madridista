@@ -29,9 +29,10 @@
     catch { return null; }
   };
   const getFixtures = async () => { const d=await loadJSON('fixtures.json'); return Array.isArray(d?.response)?d.response:[]; };
-  const setApiBadge = updated => {
+  const setApiBadge = meta => {
     const el=$('#api-badge'); if(!el) return;
-    if(updated) el.innerHTML=`<span class="api-state ok"><i></i> آخرین همگام‌سازی: ${esc(new Date(updated).toLocaleString('fa-IR'))}</span>`;
+    if(meta?.error) el.innerHTML=`<span class="api-state"><i></i> پلن API به فصل جاری دسترسی ندارد</span>`;
+    else if(meta?.updatedAt) el.innerHTML=`<span class="api-state ok"><i></i> آخرین همگام‌سازی: ${esc(new Date(meta.updatedAt).toLocaleString('fa-IR'))}</span>`;
     else el.innerHTML=`<span class="api-state"><i></i> منتظر اولین همگام‌سازی API</span>`;
   };
   const pageTitle = (eyebrow,title,description='') => `<div class="section-head"><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(title)}</h2><p>${esc(description)}</p></div></div>`;
@@ -42,23 +43,23 @@
     const [fixtures,meta]=await Promise.all([getFixtures(),loadJSON('metadata.json')]);
     const now=Date.now()/1000; const upcoming=fixtures.filter(f=>f.fixture?.timestamp>=now&&!isPlayed(f)).sort((a,b)=>a.fixture.timestamp-b.fixture.timestamp); const recent=fixtures.filter(f=>isPlayed(f)).sort((a,b)=>b.fixture.timestamp-a.fixture.timestamp);
     const chosen=[...upcoming.slice(0,3),...recent.slice(0,1)];
-    $('#home-fixtures').innerHTML=chosen.length?chosen.map(matchCard).join(''):emptyState('فعلاً مسابقه‌ای در داده‌های ذخیره‌شده نیست','بعد از اولین اجرای همگام‌سازی GitHub Actions، برنامه و نتایج اینجا نمایش داده می‌شود.');
-    setApiBadge(meta?.updatedAt); const b=$('#api-badge-bottom'); if(b) b.innerHTML=meta?.updatedAt?`<span class="api-state ok"><i></i> به‌روزرسانی ${esc(new Date(meta.updatedAt).toLocaleString('fa-IR'))}</span>`:`<span class="api-state"><i></i> هنوز همگام‌سازی نشده</span>`;
+    $('#home-fixtures').innerHTML=chosen.length?chosen.map(matchCard).join(''):emptyState(meta?.error?'داده‌های فصل جاری فعلاً قابل دریافت نیست':'فعلاً مسابقه‌ای در داده‌های ذخیره‌شده نیست',meta?.error?'پلن رایگان API-Football به فصل ۲۰۲۶/۲۷ دسترسی ندارد. برای دریافت برنامه و نتایج امسال، پلنی با دسترسی به فصل جاری لازم است.':'بعد از اولین اجرای موفق همگام‌سازی، برنامه و نتایج اینجا نمایش داده می‌شود.');
+    setApiBadge(meta); const b=$('#api-badge-bottom'); if(b) b.innerHTML=meta?.error?`<span class="api-state"><i></i> محدودیت دسترسی فصل جاری در API-Football</span>`:meta?.updatedAt?`<span class="api-state ok"><i></i> به‌روزرسانی ${esc(new Date(meta.updatedAt).toLocaleString('fa-IR'))}</span>`:`<span class="api-state"><i></i> هنوز همگام‌سازی نشده</span>`;
   }
   async function matches(){
     const main=$('#app'); main.className='container page inner-page';
     main.innerHTML=`${pageTitle('MATCH CENTER','مسابقات رئال مادرید','برنامه، نتایج و جزئیات مسابقات تیم.') }<div class="filters"><button class="filter active" data-filter="all">همه</button><button class="filter" data-filter="upcoming">بازی‌های پیش‌رو</button><button class="filter" data-filter="played">بازی‌های انجام‌شده</button></div><div id="matches-list" class="matches-grid">${emptyState('در حال دریافت مسابقات…')}</div><p class="disclaimer">اطلاعات طبق زمان‌بندی همگام‌سازی سایت به‌روزرسانی می‌شود؛ ممکن است نتایج بازی‌های تازه با کمی تأخیر نمایش داده شوند.</p>`;
-    const items=await getFixtures(); let filter='all';
-    const draw=()=>{let filtered=items.filter(f=>filter==='all'||(filter==='played'?isPlayed(f):(!isPlayed(f)&&f.fixture?.timestamp>Date.now()/1000))); filtered.sort((a,b)=>b.fixture.timestamp-a.fixture.timestamp); $('#matches-list').innerHTML=filtered.length?filtered.map(matchCard).join(''):emptyState('مسابقه‌ای پیدا نشد','با فیلتر دیگری بررسی کن یا بعداً دوباره سر بزن.');};
+    const [items,meta]=await Promise.all([getFixtures(),loadJSON('metadata.json')]); let filter='all';
+    const draw=()=>{let filtered=items.filter(f=>filter==='all'||(filter==='played'?isPlayed(f):(!isPlayed(f)&&f.fixture?.timestamp>Date.now()/1000))); filtered.sort((a,b)=>b.fixture.timestamp-a.fixture.timestamp); $('#matches-list').innerHTML=filtered.length?filtered.map(matchCard).join(''):emptyState(meta?.error?'داده‌های فصل جاری در دسترس نیست':'مسابقه‌ای پیدا نشد',meta?.error?'پلن رایگان API-Football فصل ۲۰۲۶/۲۷ را پوشش نمی‌دهد. با ارتقای پلن دارای دسترسی به فصل جاری، اطلاعات مسابقات نمایش داده می‌شود.':'با فیلتر دیگری بررسی کن یا بعداً دوباره سر بزن.');};
     document.querySelectorAll('[data-filter]').forEach(btn=>btn.addEventListener('click',()=>{filter=btn.dataset.filter;document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b===btn));draw();})); draw();
   }
   async function standings(){
     const main=$('#app'); main.className='container page inner-page';
     main.innerHTML=`${pageTitle('LEAGUE TABLE','جدول رقابت‌ها','جایگاه تیم‌ها در رقابت‌های اروپایی.') }<div class="filters"><button class="filter active" data-league="laliga">لالیگا</button><button class="filter" data-league="ucl">لیگ قهرمانان</button></div><div id="standings-content">${emptyState('در حال دریافت جدول…')}</div>`;
-    const [la,ucl]=await Promise.all([loadJSON('standings-laliga.json'),loadJSON('standings-ucl.json')]);
+    const [la,ucl,meta]=await Promise.all([loadJSON('standings-laliga.json'),loadJSON('standings-ucl.json'),loadJSON('metadata.json')]);
     const render=(data)=>{
       const group=data?.response?.[0]?.league?.standings?.[0]||[];
-      if(!group.length) return emptyState('جدول فعلاً در دسترس نیست','ممکن است پلن API یا پوشش این رقابت، اطلاعات جدول را ارائه نکند.');
+      if(!group.length) return emptyState(meta?.error?'جدول فصل جاری قابل دریافت نیست':'جدول فعلاً در دسترس نیست',meta?.error?'پلن رایگان API-Football به فصل ۲۰۲۶/۲۷ دسترسی ندارد. برای دریافت جدول امسال به پلن دارای دسترسی به فصل جاری نیاز است.':'ممکن است سرویس داده، اطلاعات این رقابت را ارائه نکند.');
       return `<div class="table-wrap"><table><thead><tr><th>#</th><th>تیم</th><th>بازی</th><th>برد</th><th>مساوی</th><th>باخت</th><th>گل</th><th>امتیاز</th></tr></thead><tbody>${group.map(row=>`<tr class="${row.team?.id===541?'highlight':''}"><td>${esc(row.rank)}</td><td><div class="club-cell">${row.team?.logo?`<img src="${esc(row.team.logo)}" alt="" loading="lazy">`:''}<span>${esc(row.team?.name||'')}</span></div></td><td>${esc(row.all?.played)}</td><td>${esc(row.all?.win)}</td><td>${esc(row.all?.draw)}</td><td>${esc(row.all?.lose)}</td><td>${esc(row.all?.goals?.for)}:${esc(row.all?.goals?.against)}</td><td><b>${esc(row.points)}</b></td></tr>`).join('')}</tbody></table></div>`;
     };
     const draw=key=>$('#standings-content').innerHTML=render(key==='ucl'?ucl:la);
@@ -67,8 +68,8 @@
   async function squad(){
     const main=$('#app'); main.className='container page inner-page';
     main.innerHTML=`${pageTitle('FIRST TEAM','بازیکنان رئال مادرید','فهرست تیم اول بر اساس داده‌های سرویس فوتبال.') }<div id="squad-content" class="player-grid">${emptyState('در حال دریافت بازیکنان…')}</div>`;
-    const data=await loadJSON('squad.json'); const players=data?.response?.[0]?.players||[];
-    $('#squad-content').innerHTML=players.length?players.map(p=>`<article class="player-card"><div class="player-top">${p.photo?`<img src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy">`:'<span>⚽</span>'}</div><div class="player-info"><b>${esc(p.name)}</b><small>${esc(p.position||'پست نامشخص')} · شماره ${esc(p.number??'—')}</small></div></article>`).join(''):emptyState('فهرست بازیکنان در دسترس نیست','پس از اجرای همگام‌سازی داده‌ها، فهرست بازیکنان اینجا نمایش داده می‌شود.');
+    const [data,meta]=await Promise.all([loadJSON('squad.json'),loadJSON('metadata.json')]); const players=data?.response?.[0]?.players||[];
+    $('#squad-content').innerHTML=players.length?players.map(p=>`<article class="player-card"><div class="player-top">${p.photo?`<img src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy">`:'<span>⚽</span>'}</div><div class="player-info"><b>${esc(p.name)}</b><small>${esc(p.position||'پست نامشخص')} · شماره ${esc(p.number??'—')}</small></div></article>`).join(''):emptyState('فهرست بازیکنان در دسترس نیست',meta?.error?'محدودیت پلن API-Football مانع دریافت اطلاعات فصل جاری است.':'پس از اجرای همگام‌سازی داده‌ها، فهرست بازیکنان اینجا نمایش داده می‌شود.');
   }
   async function news(){
     const main=$('#app'); main.className='container page inner-page';
