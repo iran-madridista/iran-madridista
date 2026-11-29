@@ -1,0 +1,90 @@
+name: Refresh football data and publish Iran Madridista
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *" # Every 6 hours (UTC)
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Fetch API-Football data
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${API_FOOTBALL_KEY:-}" ]]; then
+            echo "::error::Missing repository secret API_FOOTBALL_KEY. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          mkdir -p site/data
+          FROM_DATE="$(date -u -d '45 days ago' +%F)"
+          TO_DATE="$(date -u -d '120 days' +%F)"
+          API_BASE="https://v3.football.api-sports.io"
+
+          fetch_api() {
+            local endpoint="$1"
+            local output="$2"
+            local tmp
+            local code
+
+            tmp="$(mktemp)"
+            code="$(curl --silent --show-error --retry 2 --retry-delay 3 \
+              --output "$tmp" --write-out '%{http_code}' \
+              --header "x-apisports-key: ${API_FOOTBALL_KEY}" \
+              "${API_BASE}${endpoint}")"
+
+            if [[ "$code" != "200" ]] || ! jq -e 'has("response") and ((.errors // {}) | length == 0)' "$tmp" >/dev/null; then
+              echo "::error::API-Football request failed for ${output} (HTTP ${code})."
+              jq '{errors: .errors, message: .message}' "$tmp" 2>/dev/null || true
+              rm -f "$tmp"
+              exit 1
+            fi
+
+            mv "$tmp" "$output"
+            echo "Updated ${output}"
+          }
+
+          fetch_api "/fixtures?team=541&season=2026&from=${FROM_DATE}&to=${TO_DATE}&timezone=Asia%2FTehran" "site/data/fixtures.json"
+          fetch_api "/standings?league=140&season=2026" "site/data/standings-laliga.json"
+          fetch_api "/standings?league=2&season=2026" "site/data/standings-ucl.json"
+          fetch_api "/players/squads?team=541" "site/data/squad.json"
+
+          jq -n --arg updatedAt "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            '{updatedAt: $updatedAt, season: 2026}' > site/data/metadata.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
