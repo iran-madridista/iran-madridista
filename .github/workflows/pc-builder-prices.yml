@@ -1,0 +1,38 @@
+name: Refresh PC Builder prices
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7 */6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pc-builder-price-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh a rotating batch of prices
+        run: python scripts/update_pc_prices.py
+      - name: Commit price cache
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/pc-builder/data/prices.json
+          if git diff --cached --quiet; then
+            echo "No price-cache changes."
+          else
+            git commit -m "Refresh PC Builder price cache"
+            git push
+          fi
