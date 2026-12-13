@@ -1,0 +1,8 @@
+{
+  "provider": "Torob public search",
+  "providerNote": "Unofficial read-only search endpoint; subject to change or access limits.",
+  "updatedAt": null,
+  "cursor": 0,
+  "prices": {},
+  "lastError": "قیمت‌گیری خودکار پس از اجرای اولین نوبت GitHub Actions فعال می‌شود."
+}
