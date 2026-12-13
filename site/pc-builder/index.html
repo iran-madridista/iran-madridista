@@ -17,6 +17,17 @@
 
 .catalog-filters{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-top:12px}.brand-filter{display:flex;align-items:center;gap:9px;color:#8995a8;font-size:9px}.brand-filter select{min-width:170px;background:#111722;color:#e8edf5;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;outline:0}.brand-filter select:focus{border-color:rgba(241,200,75,.55)}.custom-add{font-size:9px;padding:8px 11px;white-space:nowrap}.catalog-filters .button-ghost span{color:inherit}@media(max-width:700px){.catalog-filters{align-items:stretch;flex-direction:column}.brand-filter{justify-content:space-between}.brand-filter select{flex:1}.custom-add{width:100%}}
 .catalog-official-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.catalog-official-links a{font-size:9px;color:#aab8cf;border:1px solid var(--line);border-radius:8px;padding:7px 10px}.catalog-official-links a:hover{color:var(--yellow);border-color:rgba(241,200,75,.35)}
+
+.auto-build{display:grid;grid-template-columns:1fr 1.1fr;gap:22px;padding:24px;margin:-38px 0 62px;background:linear-gradient(135deg,rgba(32,42,59,.98),rgba(22,28,40,.98))}
+.auto-copy h2{font-size:21px;margin:6px 0}.auto-copy p{font-size:10px;color:var(--muted);max-width:440px;line-height:2}
+.auto-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:center}
+.auto-controls label{font-size:9px;color:#aab4c3;display:flex;flex-direction:column;gap:6px}
+.auto-controls input,.auto-controls select{width:100%;min-width:0;background:#111722;color:#f5f6f8;border:1px solid var(--line);border-radius:9px;padding:10px;outline:0;font:inherit;direction:rtl}
+.auto-controls button{grid-column:1/-1}.auto-status{grid-column:1/-1;color:#9da8b9;font-size:9px;border-top:1px solid var(--line);padding-top:12px;line-height:2}
+.auto-status strong{color:var(--yellow)}.auto-status.error{color:#ffb4b6}.auto-status.warn{color:#e5b45b}
+.live-price{color:var(--green);font-size:9px;display:flex;flex-direction:column;gap:2px}.live-price small{font-size:8px;color:#8794a7}.live-price a{color:var(--yellow);font-size:8px}
+@media(max-width:700px){.auto-build{grid-template-columns:1fr;margin:0 0 42px;padding:18px}.auto-controls{grid-template-columns:1fr}.auto-controls button{grid-column:auto}}
+
 </style>
 </head>
 <body>
@@ -66,6 +77,20 @@
       <div><b class="strip-icon">01</b><span><strong>انتخاب آزاد قطعات</strong><small>از پردازنده تا پاور</small></span></div>
       <div><b class="strip-icon">02</b><span><strong>هشدار ناسازگاری</strong><small>قبل از نهایی کردن سیستم</small></span></div>
       <div><b class="strip-icon">03</b><span><strong>قیمت شفاف</strong><small>با زمان و منبع مشخص</small></span></div>
+    </section>
+
+    <section class="auto-build panel" id="autoBuild">
+      <div class="auto-copy">
+        <div class="eyebrow">SMART BUILD <i></i></div>
+        <h2>اسمبل خودکار بر اساس بودجه</h2>
+        <p>بودجه و نوع استفاده را مشخص کن؛ سیستم از قطعات قیمت‌دار پیشنهاد می‌شود و ناسازگاری سوکت، رم، کیس، خنک‌کننده و پاور بررسی می‌شود.</p>
+      </div>
+      <div class="auto-controls">
+        <label>بودجه کل به تومان<input id="buildBudget" type="number" min="10000000" step="1000000" inputmode="numeric" placeholder="مثلاً ۸۰۰۰۰۰۰۰"></label>
+        <label>نوع استفاده<select id="buildPurpose"><option value="gaming">گیمینگ</option><option value="creator">تدوین و طراحی</option><option value="office">کار روزمره و اداری</option></select></label>
+        <button id="autoBuildButton" class="button button-primary" type="button">اسمبل هوشمند سیستم</button>
+      </div>
+      <div id="autoBuildStatus" class="auto-status" aria-live="polite">در حال بارگذاری قیمت‌های ثبت‌شده از ترب...</div>
     </section>
 
     <section id="builder" class="builder-section">
@@ -136,7 +161,7 @@
 (() => {
   'use strict';
   const STORAGE_KEY = 'pc-builder-iran-v1';
-  const state = { products: [], categories: [], activeCategory: 'cpu', search: '', brandFilter: '', selected: {}, customProducts: [] };
+  const state = { products: [], categories: [], activeCategory: 'cpu', search: '', brandFilter: '', selected: {}, customProducts: [], priceCache: {}, priceMeta: {} };
   const $ = (id) => document.getElementById(id);
   const fa = new Intl.NumberFormat('fa-IR');
   const money = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
@@ -185,15 +210,27 @@
     $('productsGrid').innerHTML = items.map((item) => {
       const chosen = state.selected[item.category]?.id === item.id;
       const cat = category(item.category);
+      const live = state.priceCache[item.id];
+      const priceView = live?.priceToman > 0
+        ? `<span class="live-price">${money.format(live.priceToman)} تومان<small>ترب · ${safeText(live.checkedAtFa || 'ذخیره‌شده')}</small><a href="${safeText(live.productUrl || 'https://torob.com/')}" target="_blank" rel="noopener noreferrer">فروشنده‌ها و جزئیات ↗</a></span>`
+        : `<span class="price-unset">${live?.checkedAt ? 'قیمت معتبر پیدا نشد' : 'در صف دریافت قیمت'}</span>`;
       return `<article class="product-card ${chosen ? 'selected' : ''}">
         <div class="product-topline"><span class="product-type">${safeText(cat?.short || item.category)}</span><span class="product-mark">${safeText(cat?.icon || '▣')}</span></div>
         <h4>${safeText(item.name)}</h4><div class="product-desc">${safeText(item.description || '')}</div>
         <div class="spec-list">${(item.specs || []).map((spec) => `<span>${safeText(spec)}</span>`).join('')}${item.partners?.length ? `<span title="سازندگان برد سفارشی">شرکای برد: ${safeText(item.partners.slice(0,4).join('، '))}${item.partners.length > 4 ? ' و...' : ''}</span>` : ''}</div>
-        <div class="product-footer"><span class="price-unset">قیمت نیازمند استعلام</span><button type="button" class="add-button" data-add="${safeText(item.id)}">${chosen ? 'انتخاب شده' : 'افزودن'}</button></div>
+        <div class="product-footer">${priceView}<button type="button" class="add-button" data-add="${safeText(item.id)}">${chosen ? 'انتخاب شده' : 'افزودن'}</button></div>
       </article>`;
     }).join('');
     $('emptyState').hidden = items.length > 0;
     $('productsGrid').hidden = items.length === 0;
+  }
+  function cachedPrice(item) {
+    const value = Number(state.priceCache[item?.id]?.priceToman);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+  function effectivePrice(entry, item) {
+    const manual = Number(entry?.price);
+    return Number.isFinite(manual) && manual > 0 ? manual : cachedPrice(item);
   }
   function formatPrice(value) {
     const num = Number(value);
@@ -210,11 +247,11 @@
     } else {
       $('selectedParts').innerHTML = rows.map(({ categoryId, entry, product: item }) => `<div class="selected-item">
         <div class="selected-item-head"><div><span class="selected-item-type">${safeText(category(categoryId)?.label || categoryId)}</span><div class="selected-item-name">${safeText(item.name)}</div></div><button class="remove-part" type="button" data-remove="${safeText(categoryId)}" aria-label="حذف ${safeText(item.name)}">×</button></div>
-        <label class="price-entry"><input type="number" min="0" step="1000" inputmode="numeric" placeholder="قیمت به تومان" value="${entry.price ?? ''}" data-price="${safeText(categoryId)}" aria-label="قیمت ${safeText(item.name)} به تومان"><small>تومان</small></label>
-        <div class="item-links"><button type="button" data-search="torob" data-product="${safeText(item.id)}">جست‌وجو در ترب ↗</button><button type="button" data-search="emalls" data-product="${safeText(item.id)}">ایمالز ↗</button></div>
+        <label class="price-entry"><input type="number" min="0" step="1000" inputmode="numeric" placeholder="${cachedPrice(item) ? 'قیمت خودکار: ' + money.format(cachedPrice(item)) : 'قیمت دستی به تومان'}" value="${entry.price ?? ''}" data-price="${safeText(categoryId)}" aria-label="قیمت دستی ${safeText(item.name)} به تومان"><small>تومان</small></label>
+        <div class="item-links"><button type="button" data-search="torob" data-product="${safeText(item.id)}">جست‌وجو در ترب ↗</button><button type="button" data-search="emalls" data-product="${safeText(item.id)}">ایمالز ↗</button>${state.priceCache[item.id]?.productUrl ? `<a href="${safeText(state.priceCache[item.id].productUrl)}" target="_blank" rel="noopener noreferrer">فروشنده‌ها ↗</a>` : ''}</div>
       </div>`).join('');
     }
-    const prices = rows.map(({ entry }) => Number(entry.price)).filter((value) => Number.isFinite(value) && value > 0);
+    const prices = rows.map(({ entry, product: item }) => effectivePrice(entry, item)).filter((value) => Number.isFinite(value) && value > 0);
     const total = prices.reduce((sum, value) => sum + value, 0);
     $('totalPrice').innerHTML = `${money.format(total)} <small>تومان</small>`;
     const missing = rows.length - prices.length;
@@ -313,13 +350,139 @@
       if (data && typeof data === 'object') state.selected = data;
     } catch (error) { console.warn('Shared build link is invalid.', error); }
   }
+  async function loadPriceCache() {
+    try {
+      const response = await fetch('./data/prices.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      state.priceCache = data.prices && typeof data.prices === 'object' ? data.prices : {};
+      state.priceMeta = data;
+      const stamp = data.updatedAt ? new Date(data.updatedAt).toLocaleString('fa-IR') : 'هنوز بررسی موفقی ثبت نشده';
+      $('autoBuildStatus').innerHTML = `قیمت‌گذار خودکار: <strong>${safeText(data.provider || 'ترب')}</strong> · آخرین بررسی: ${safeText(stamp)} · ${fa.format(Object.keys(state.priceCache).length)} مدل در کش قیمت.`;
+      if (data.lastError) $('autoBuildStatus').innerHTML += `<br><span class="price-stale">${safeText(data.lastError)}</span>`;
+    } catch (error) {
+      $('autoBuildStatus').textContent = 'فایل قیمت‌ها هنوز منتشر نشده یا دریافت نشد؛ برای اسمبل خودکار باید قیمت معتبر ثبت شود.';
+    }
+  }
+
+  function gpuPsuFloor(item) {
+    if (item?.recommendedPsu) return Number(item.recommendedPsu);
+    const n = (item?.name || '').toUpperCase();
+    const m = n.match(/RTX\s*(\d{4})|RX\s*(\d{3,4})/);
+    const model = m ? Number(m[1] || m[2]) : 0;
+    if (n.includes('5090') || n.includes('4090') || n.includes('7900 XTX')) return 1000;
+    if (n.includes('5080') || n.includes('4080') || n.includes('9070')) return 850;
+    if (n.includes('5070') || n.includes('4070') || n.includes('7900 XT') || n.includes('7800 XT')) return 750;
+    if (n.includes('5060') || n.includes('4060') || n.includes('7700 XT')) return 650;
+    if (n.includes('RX 580') || n.includes('RX 570')) return 550;
+    return model >= 1000 ? 650 : 550;
+  }
+  function gpuRank(item) {
+    const n = (item?.name || '').toUpperCase();
+    if (/5090/.test(n)) return 12000;
+    if (/5080/.test(n)) return 11000;
+    if (/5070 TI/.test(n)) return 10500;
+    if (/5070/.test(n)) return 10000;
+    if (/5060 TI/.test(n)) return 9500;
+    if (/5060/.test(n)) return 9000;
+    if (/4090/.test(n)) return 11500;
+    if (/4080/.test(n)) return 10500;
+    if (/4070 TI/.test(n)) return 10000;
+    if (/4070/.test(n)) return 9500;
+    if (/4060/.test(n)) return 8500;
+    if (/9070 XT/.test(n)) return 10800;
+    if (/9070/.test(n)) return 9800;
+    if (/7900 XTX/.test(n)) return 11000;
+    if (/7900 XT/.test(n)) return 10000;
+    if (/7800 XT/.test(n)) return 9300;
+    if (/7700 XT/.test(n)) return 8800;
+    if (/7600 XT/.test(n)) return 8000;
+    if (/7600/.test(n)) return 7500;
+    if (/RX 6600/.test(n)) return 7000;
+    if (/RX 580/.test(n)) return 4500;
+    return 0;
+  }
+  function cpuRank(item) {
+    const n = (item?.name || '').toUpperCase();
+    const generation = Number((n.match(/(\d{4,5})/) || [])[1] || 0);
+    let score = generation;
+    if (/X3D/.test(n)) score += 1800;
+    if (/RYZEN 9|CORE I9|ULTRA 9/.test(n)) score += 1600;
+    else if (/RYZEN 7|CORE I7|ULTRA 7/.test(n)) score += 1000;
+    else if (/RYZEN 5|CORE I5|ULTRA 5/.test(n)) score += 500;
+    if (/THREADRIPPER/.test(n)) score += 2500;
+    return score;
+  }
+  function autoBuildSystem() {
+    const budget = Number($('buildBudget').value);
+    const purpose = $('buildPurpose').value;
+    if (!Number.isFinite(budget) || budget <= 0) { toast('بودجه را به تومان وارد کن'); return; }
+    const priced = (categoryId, filter = () => true) => state.products
+      .filter(item => item.category === categoryId && filter(item) && cachedPrice(item))
+      .map(item => ({ item, price: cachedPrice(item) }));
+    const cpus = priced('cpu',p=>p.socket).sort((a,b)=>cpuRank(b.item)-cpuRank(a.item));
+    const gpus = priced('gpu',p=>gpuRank(p)>0).sort((a,b)=>gpuRank(b.item)-gpuRank(a.item));
+    const boards = priced('motherboard',p=>p.socket && p.ramType && p.formFactor);
+    const rams = priced('ram',p=>p.type && p.capacity);
+    const storages = priced('storage',p=>p.capacity || /1TB|2TB|500GB/i.test(p.name));
+    const psus = priced('psu',p=>p.wattage);
+    const cases = priced('case',p=>Array.isArray(p.supports) && p.maxGpuLength);
+    const coolers = priced('cooler',p=>Array.isArray(p.sockets));
+    const categories = {CPU:cpus.length,GPU:gpus.length,مادربرد:boards.length,RAM:rams.length,SSD:storages.length,پاور:psus.length,کیس:cases.length,خنک‌کننده:coolers.length};
+    const noData = Object.entries(categories).filter(([,n])=>!n).map(([k])=>k);
+    if (noData.length) {
+      $('autoBuildStatus').className='auto-status warn';
+      $('autoBuildStatus').textContent='هنوز برای این دسته‌ها قیمت همراه مشخصات سازگاری کافی در کش نداریم: '+noData.join('، ')+'. اطلاعات قیمت به‌تدریج در نوبت‌های خودکار جمع می‌شود.';
+      return;
+    }
+    const shares = purpose==='office'
+      ? {cpu:.22,gpu:.12,motherboard:.16,ram:.10,storage:.10,psu:.10,case:.10,cooler:.05}
+      : purpose==='creator'
+      ? {cpu:.24,gpu:.28,motherboard:.13,ram:.10,storage:.09,psu:.08,case:.05,cooler:.03}
+      : {cpu:.20,gpu:.36,motherboard:.13,ram:.08,storage:.07,psu:.08,case:.05,cooler:.03};
+    let best=null;
+    const cList=cpus.slice(0,16), gList=gpus.slice(0,18);
+    for(const c of cList) for(const g of gList) {
+      const b=boards.find(x=>x.item.socket===c.item.socket && x.price<=budget*shares.motherboard);
+      if(!b) continue;
+      const r=rams.find(x=>x.item.type===b.item.ramType && x.price<=budget*shares.ram);
+      if(!r) continue;
+      const k=cases.find(x=>(x.item.supports||[]).includes(b.item.formFactor) && x.price<=budget*shares.case);
+      if(!k) continue;
+      const cooler=coolers.find(x=>(x.item.sockets||[]).includes(c.item.socket) && x.price<=budget*shares.cooler);
+      if(!cooler) continue;
+      const minimumW=Math.max(gpuPsuFloor(g.item),(g.item.tdp||0)+(c.item.tdp||100)+200);
+      const psu=psus.find(x=>x.item.wattage>=minimumW && x.price<=budget*shares.psu);
+      if(!psu) continue;
+      const st=storages.find(x=>x.price<=budget*shares.storage);
+      if(!st) continue;
+      const total=c.price+g.price+b.price+r.price+k.price+cooler.price+psu.price+st.price;
+      if(total>budget) continue;
+      const perf=(purpose==='office'?cpuRank(c.item)*.65+gpuRank(g.item)*.25:purpose==='creator'?cpuRank(c.item)*.48+gpuRank(g.item)*.52:cpuRank(c.item)*.4+gpuRank(g.item)*.6);
+      const score=perf-(total/budget)*100;
+      if(!best||score>best.score) best={score,total,rows:[c,g,b,r,st,psu,k,cooler]};
+    }
+    if(!best) {
+      $('autoBuildStatus').className='auto-status error';
+      $('autoBuildStatus').textContent='با قیمت‌های تازه و اطلاعات سازگاری موجود، ترکیب کامل و زیر بودجه پیدا نشد. بودجه را بیشتر کن یا بعد از به‌روزرسانی بعدی دوباره امتحان کن.';
+      return;
+    }
+    state.selected={};
+    best.rows.forEach(row=>{state.selected[row.item.category]={id:row.item.id,price:null};});
+    save();renderAll();
+    $('autoBuildStatus').className='auto-status';
+    $('autoBuildStatus').innerHTML=`سیستم سازگار پیشنهادی ساخته شد · جمع قیمت کش‌شده: <strong>${money.format(best.total)} تومان</strong>. اندازه دقیق کارت گرافیک و نسخه BIOS را هنگام تأیید نهایی بررسی کن.`;
+    $('builder').scrollIntoView({behavior:'smooth',block:'start'});
+    toast('سیستم پیشنهادی ساخته شد');
+  }
+
   function renderAll() { renderTabs(); renderBrandFilter(); renderCatalog(); renderSummary(); }
   async function init() {
     try {
       const data = window.PC_BUILDER_DATA || {};
       state.products = Array.isArray(data.products) ? data.products : [];
       state.categories = Array.isArray(data.categories) ? data.categories : [];
-      readSaved(); state.products.push(...state.customProducts.filter((item) => !state.products.some((base) => base.id === item.id))); loadShare();
+      readSaved(); state.products.push(...state.customProducts.filter((item) => !state.products.some((base) => base.id === item.id))); loadShare(); await loadPriceCache();
       // Drop stale selections if catalog IDs have changed.
       Object.keys(state.selected).forEach((key) => { if (!product(state.selected[key]?.id)) delete state.selected[key]; });
       renderAll();
@@ -340,6 +503,7 @@
     if (search) { openSearch(search.dataset.search, search.dataset.product); return; }
   });
   $('brandFilter').addEventListener('change', (event) => { state.brandFilter = event.target.value; renderCatalog(); });
+  $('autoBuildButton').addEventListener('click', autoBuildSystem);
   $('addCustomProduct').addEventListener('click', addCustomProduct);
   document.addEventListener('input', (event) => {
     if (event.target.id === 'searchInput') { state.search = event.target.value; renderCatalog(); return; }
@@ -349,7 +513,7 @@
       state.selected[categoryId].price = value === '' ? null : Math.max(0, Number(value));
       save();
       const rows = selectedProducts();
-      const total = rows.reduce((sum, row) => sum + (Number(row.entry.price) > 0 ? Number(row.entry.price) : 0), 0);
+      const total = rows.reduce((sum, row) => sum + (effectivePrice(row.entry, row.product) || 0), 0);
       const priced = rows.filter((row) => Number(row.entry.price) > 0).length;
       $('totalPrice').innerHTML = `${money.format(total)} <small>تومان</small>`;
       $('totalNote').textContent = rows.length - priced ? `${fa.format(rows.length - priced)} قطعه هنوز قیمت ثبت‌شده ندارد؛ جمع بالا ناقص است.` : 'قیمت همه قطعات انتخاب‌شده ثبت شده است.';
