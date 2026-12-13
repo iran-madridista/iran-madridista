@@ -211,9 +211,13 @@
       const chosen = state.selected[item.category]?.id === item.id;
       const cat = category(item.category);
       const live = state.priceCache[item.id];
-      const priceView = live?.priceToman > 0
-        ? `<span class="live-price">${money.format(live.priceToman)} تومان<small>ترب · ${safeText(live.checkedAt ? new Date(live.checkedAt).toLocaleString('fa-IR') : 'زمان نامشخص')}</small><a href="${safeText(live.productUrl || 'https://torob.com/')}" target="_blank" rel="noopener noreferrer">فروشنده‌ها و جزئیات ↗</a></span>`
-        : `<span class="price-unset">${live?.checkedAt ? 'قیمت معتبر پیدا نشد' : 'در صف دریافت قیمت'}</span>`;
+      const validPrice = cachedPrice(item);
+      const oldPrice = Number(live?.priceToman) > 0 && !validPrice;
+      const priceView = validPrice
+        ? `<span class="live-price">${money.format(validPrice)} تومان<small>ترب · ${safeText(live.checkedAt ? new Date(live.checkedAt).toLocaleString('fa-IR') : 'زمان نامشخص')}</small><a href="${safeText(live.productUrl || 'https://torob.com/')}" target="_blank" rel="noopener noreferrer">فروشنده‌ها و جزئیات ↗</a></span>`
+        : oldPrice
+        ? `<span class="price-unset price-stale">${money.format(Number(live.priceToman))} تومان · قیمت قدیمی<small>آخرین بررسی موفق: ${safeText(new Date(live.checkedAt).toLocaleString('fa-IR'))}</small></span>`
+        : `<span class="price-unset">${live?.lastAttemptAt ? 'در آخرین بررسی قیمت قابل‌تأیید پیدا نشد' : live?.checkedAt ? 'قیمت معتبر پیدا نشد' : 'در صف دریافت قیمت'}</span>`;
       return `<article class="product-card ${chosen ? 'selected' : ''}">
         <div class="product-topline"><span class="product-type">${safeText(cat?.short || item.category)}</span><span class="product-mark">${safeText(cat?.icon || '▣')}</span></div>
         <h4>${safeText(item.name)}</h4><div class="product-desc">${safeText(item.description || '')}</div>
@@ -265,6 +269,7 @@
     const chosen = Object.fromEntries(rows.map(({ categoryId, product: item }) => [categoryId, item]));
     const issues = [];
     if (chosen.cpu && chosen.motherboard && chosen.cpu.socket !== chosen.motherboard.socket) issues.push(`سوکت پردازنده (${chosen.cpu.socket}) با مادربرد (${chosen.motherboard.socket}) سازگار نیست.`);
+    if (chosen.cpu && chosen.motherboard && chosen.cpu.ramType && !String(chosen.cpu.ramType).split('/').includes(chosen.motherboard.ramType)) issues.push(`نوع رم قابل پشتیبانی پردازنده (${chosen.cpu.ramType}) با مادربرد (${chosen.motherboard.ramType}) سازگار نیست.`);
     if (chosen.ram && chosen.motherboard && chosen.ram.type !== chosen.motherboard.ramType) issues.push(`نوع رم (${chosen.ram.type}) با مادربرد (${chosen.motherboard.ramType}) هماهنگ نیست.`);
     if (chosen.case && chosen.motherboard && !(chosen.case.supports || []).includes(chosen.motherboard.formFactor)) issues.push(`فرم‌فاکتور مادربرد (${chosen.motherboard.formFactor}) در مشخصات این کیس تأیید نشده است.`);
     if (chosen.case && chosen.gpu && chosen.gpu.length && chosen.case.maxGpuLength && chosen.gpu.length > chosen.case.maxGpuLength) issues.push(`طول کارت گرافیک (${chosen.gpu.length}mm) از فضای اعلام‌شده کیس بیشتر است.`);
@@ -362,7 +367,11 @@
       state.priceCache = data.prices && typeof data.prices === 'object' ? data.prices : {};
       state.priceMeta = data;
       const stamp = data.updatedAt ? new Date(data.updatedAt).toLocaleString('fa-IR') : 'هنوز بررسی موفقی ثبت نشده';
-      $('autoBuildStatus').innerHTML = `قیمت‌گذار خودکار: <strong>${safeText(data.provider || 'ترب')}</strong> · آخرین بررسی: ${safeText(stamp)} · ${fa.format(Object.keys(state.priceCache).length)} مدل در کش قیمت.`;
+      const records = Object.values(state.priceCache);
+      const validCount = records.filter(record => Number(record?.priceToman) > 0 && Number.isFinite(Date.parse(record?.checkedAt)) && Date.now() - Date.parse(record.checkedAt) <= 72 * 60 * 60 * 1000).length;
+      const triedCount = records.filter(record => record?.lastAttemptAt || record?.checkedAt).length;
+      $('autoBuildStatus').innerHTML = `قیمت‌گذار خودکار: <strong>${safeText(data.provider || 'ترب')}</strong> · آخرین نوبت: ${safeText(stamp)} · قیمت تازهٔ قابل‌استفاده: <strong>${fa.format(validCount)}</strong> از ${fa.format(state.products.length)} مدل · بررسی‌شده: ${fa.format(triedCount)}.`;
+      if (!validCount) $('autoBuildStatus').innerHTML += '<br><span class="price-stale">هنوز قیمت تازه و قابل‌تأییدی موجود نیست؛ اسمبل خودکار تا دریافت قیمت معتبر اجرا نمی‌شود.</span>';
       if (data.lastError) $('autoBuildStatus').innerHTML += `<br><span class="price-stale">${safeText(data.lastError)}</span>`;
     } catch (error) {
       $('autoBuildStatus').textContent = 'فایل قیمت‌ها هنوز منتشر نشده یا دریافت نشد؛ برای اسمبل خودکار باید قیمت معتبر ثبت شود.';
