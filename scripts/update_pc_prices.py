@@ -41,7 +41,7 @@ def similarity(query, candidate):
     return max(token_score * 0.8 + seq_score * 0.2, seq_score)
 
 def search_torob(query):
-    params = urllib.parse.urlencode({"q": query, "page": 0, "size": 20, "sort": "price"})
+    params = urllib.parse.urlencode({"q": query, "page": 0, "size": 30, "sort": "-supply", "source": "torob_search"})
     url = "https://api.torob.com/v4/base-product/search/?" + params
     request = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (compatible; PCBuilderIran/1.0; read-only price refresh)",
@@ -54,10 +54,9 @@ def search_torob(query):
     for row in results:
         if row.get("is_adv"):
             continue
-        # Avoid explicitly used/refurbished products; keep unknown status marked.
+        # stock_status is merchant/catalog metadata with undocumented values.
+        # Do not silently drop valid offers based on guessed translations.
         status = str(row.get("stock_status") or "").strip()
-        if status and status not in ("نو", "new", "NEW"):
-            continue
         price = row.get("price")
         try:
             price = int(price)
@@ -82,7 +81,7 @@ def search_torob(query):
         "matchName": row.get("name2") or row.get("name1") or query,
         "matchScore": round(score, 3),
         "shopText": row.get("shop_text") or "",
-        "condition": row.get("stock_status") or "نامشخص",
+        "condition": status or "نامشخص",
         "checkedAt": now_iso(),
         "source": "Torob",
     }
@@ -121,7 +120,14 @@ def main():
             if price_record:
                 prices[item["id"]] = price_record
             else:
-                prices[item["id"]] = {"checkedAt": now_iso(), "priceToman": None, "source": "Torob", "matchName": None}
+                previous = prices.get(item["id"], {})
+                if not (isinstance(previous, dict) and isinstance(previous.get("priceToman"), int) and previous.get("priceToman") > 0):
+                    prices[item["id"]] = {"priceToman": None, "source": "Torob", "matchName": None}
+                prices[item["id"]]["lastAttemptAt"] = now_iso()
+                prices[item["id"]]["lastAttemptResult"] = "no_reliable_match"
+            if price_record:
+                prices[item["id"]]["lastAttemptAt"] = now_iso()
+                prices[item["id"]]["lastAttemptResult"] = "matched"
             processed += 1
         except urllib.error.HTTPError as error:
             if error.code in (403, 429, 490):
@@ -137,7 +143,7 @@ def main():
         state["cursor"] = (cursor + processed) % len(products)
         state["updatedAt"] = now_iso()
         state["lastError"] = blocked
-        state["lastBatch"] = {"processed": processed, "catalogSize": len(products), "nextCursor": state["cursor"]}
+        state["lastBatch"] = {"processed": processed, "catalogSize": len(products), "nextCursor": state["cursor"], "positivePrices": sum(1 for row in prices.values() if isinstance(row, dict) and isinstance(row.get("priceToman"), int) and row.get("priceToman") > 0)}
     elif blocked:
         state["lastError"] = blocked
     OUT.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
