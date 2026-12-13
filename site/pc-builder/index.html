@@ -212,7 +212,7 @@
       const cat = category(item.category);
       const live = state.priceCache[item.id];
       const priceView = live?.priceToman > 0
-        ? `<span class="live-price">${money.format(live.priceToman)} تومان<small>ترب · ${safeText(live.checkedAtFa || 'ذخیره‌شده')}</small><a href="${safeText(live.productUrl || 'https://torob.com/')}" target="_blank" rel="noopener noreferrer">فروشنده‌ها و جزئیات ↗</a></span>`
+        ? `<span class="live-price">${money.format(live.priceToman)} تومان<small>ترب · ${safeText(live.checkedAt ? new Date(live.checkedAt).toLocaleString('fa-IR') : 'زمان نامشخص')}</small><a href="${safeText(live.productUrl || 'https://torob.com/')}" target="_blank" rel="noopener noreferrer">فروشنده‌ها و جزئیات ↗</a></span>`
         : `<span class="price-unset">${live?.checkedAt ? 'قیمت معتبر پیدا نشد' : 'در صف دریافت قیمت'}</span>`;
       return `<article class="product-card ${chosen ? 'selected' : ''}">
         <div class="product-topline"><span class="product-type">${safeText(cat?.short || item.category)}</span><span class="product-mark">${safeText(cat?.icon || '▣')}</span></div>
@@ -225,8 +225,11 @@
     $('productsGrid').hidden = items.length === 0;
   }
   function cachedPrice(item) {
-    const value = Number(state.priceCache[item?.id]?.priceToman);
-    return Number.isFinite(value) && value > 0 ? value : null;
+    const record = state.priceCache[item?.id];
+    const value = Number(record?.priceToman);
+    const checkedAt = Date.parse(record?.checkedAt || '');
+    const fresh = Number.isFinite(checkedAt) && (Date.now() - checkedAt) <= 72 * 60 * 60 * 1000;
+    return fresh && Number.isFinite(value) && value > 0 ? value : null;
   }
   function effectivePrice(entry, item) {
     const manual = Number(entry?.price);
@@ -265,6 +268,7 @@
     if (chosen.ram && chosen.motherboard && chosen.ram.type !== chosen.motherboard.ramType) issues.push(`نوع رم (${chosen.ram.type}) با مادربرد (${chosen.motherboard.ramType}) هماهنگ نیست.`);
     if (chosen.case && chosen.motherboard && !(chosen.case.supports || []).includes(chosen.motherboard.formFactor)) issues.push(`فرم‌فاکتور مادربرد (${chosen.motherboard.formFactor}) در مشخصات این کیس تأیید نشده است.`);
     if (chosen.case && chosen.gpu && chosen.gpu.length && chosen.case.maxGpuLength && chosen.gpu.length > chosen.case.maxGpuLength) issues.push(`طول کارت گرافیک (${chosen.gpu.length}mm) از فضای اعلام‌شده کیس بیشتر است.`);
+    if (chosen.case && chosen.gpu && (!chosen.gpu.length || !chosen.case.maxGpuLength)) issues.push('ابعاد دقیق کارت گرافیک یا فضای قابل پشتیبانی کیس در کاتالوگ ثبت نشده؛ قبل از خرید باید این دو مورد بررسی شوند.');
     if (chosen.cooler && chosen.cpu && !(chosen.cooler.sockets || []).includes(chosen.cpu.socket)) issues.push(`پشتیبانی سوکت خنک‌کننده برای ${chosen.cpu.socket} در کاتالوگ تأیید نشده است.`);
     if (chosen.psu) {
       const required = Math.max(chosen.gpu?.recommendedPsu || 0, (chosen.cpu?.tdp || 0) + (chosen.gpu?.tdp || 0) + 200);
@@ -310,9 +314,9 @@
     const lines = ['لیست سیستم من | PC Builder Iran', ''];
     let total = 0, missing = 0;
     rows.forEach(({ categoryId, entry, product: item }) => {
-      const price = Number(entry.price);
+      const price = effectivePrice(entry, item);
       if (Number.isFinite(price) && price > 0) total += price; else missing++;
-      lines.push(`${category(categoryId)?.label || categoryId}: ${item.name} — ${formatPrice(entry.price)}`);
+      lines.push(`${category(categoryId)?.label || categoryId}: ${item.name} — ${formatPrice(price)}`);
     });
     lines.push('', `جمع قیمت ثبت‌شده: ${formatPrice(total)}`);
     if (missing) lines.push(`توجه: قیمت ${missing} قطعه هنوز وارد نشده است.`);
@@ -367,44 +371,22 @@
 
   function gpuPsuFloor(item) {
     if (item?.recommendedPsu) return Number(item.recommendedPsu);
-    const n = (item?.name || '').toUpperCase();
-    const m = n.match(/RTX\s*(\d{4})|RX\s*(\d{3,4})/);
-    const model = m ? Number(m[1] || m[2]) : 0;
-    if (n.includes('5090') || n.includes('4090') || n.includes('7900 XTX')) return 1000;
-    if (n.includes('5080') || n.includes('4080') || n.includes('9070')) return 850;
-    if (n.includes('5070') || n.includes('4070') || n.includes('7900 XT') || n.includes('7800 XT')) return 750;
-    if (n.includes('5060') || n.includes('4060') || n.includes('7700 XT')) return 650;
-    if (n.includes('RX 580') || n.includes('RX 570')) return 550;
-    return model >= 1000 ? 650 : 550;
+    return 0;
   }
   function gpuRank(item) {
     const n = (item?.name || '').toUpperCase();
-    if (/5090/.test(n)) return 12000;
-    if (/5080/.test(n)) return 11000;
-    if (/5070 TI/.test(n)) return 10500;
-    if (/5070/.test(n)) return 10000;
-    if (/5060 TI/.test(n)) return 9500;
-    if (/5060/.test(n)) return 9000;
-    if (/4090/.test(n)) return 11500;
-    if (/4080/.test(n)) return 10500;
-    if (/4070 TI/.test(n)) return 10000;
-    if (/4070/.test(n)) return 9500;
-    if (/4060/.test(n)) return 8500;
-    if (/9070 XT/.test(n)) return 10800;
-    if (/9070/.test(n)) return 9800;
-    if (/7900 XTX/.test(n)) return 11000;
-    if (/7900 XT/.test(n)) return 10000;
-    if (/7800 XT/.test(n)) return 9300;
-    if (/7700 XT/.test(n)) return 8800;
-    if (/7600 XT/.test(n)) return 8000;
-    if (/7600/.test(n)) return 7500;
-    if (/RX 6600/.test(n)) return 7000;
-    if (/RX 580/.test(n)) return 4500;
-    return 0;
+    const ranks = [
+      [/5090/,12000],[/5080/,11000],[/5070 TI/,10500],[/5070/,10000],
+      [/5060 TI/,9500],[/5060/,9000],[/4090/,11500],[/4080/,10500],
+      [/4070 TI/,10000],[/4070/,9500],[/4060/,8500],[/9070 XT/,10800],
+      [/9070/,9800],[/7900 XTX/,11000],[/7900 XT/,10000],[/7800 XT/,9300],
+      [/7700 XT/,8800],[/7600 XT/,8000],[/7600/,7500],[/RX 6600/,7000],[/RX 580/,4500]
+    ];
+    return ranks.find(([pattern])=>pattern.test(n))?.[1] || 0;
   }
   function cpuRank(item) {
     const n = (item?.name || '').toUpperCase();
-    const generation = Number((n.match(/(\d{4,5})/) || [])[1] || 0);
+    const generation = Number((n.match(/(\\d{4,5})/) || [])[1] || 0);
     let score = generation;
     if (/X3D/.test(n)) score += 1800;
     if (/RYZEN 9|CORE I9|ULTRA 9/.test(n)) score += 1600;
@@ -420,58 +402,61 @@
     const priced = (categoryId, filter = () => true) => state.products
       .filter(item => item.category === categoryId && filter(item) && cachedPrice(item))
       .map(item => ({ item, price: cachedPrice(item) }));
-    const cpus = priced('cpu',p=>p.socket).sort((a,b)=>cpuRank(b.item)-cpuRank(a.item));
-    const gpus = priced('gpu',p=>gpuRank(p)>0).sort((a,b)=>gpuRank(b.item)-gpuRank(a.item));
+    // Automatic recommendations use only products whose compatibility-critical
+    // specifications are explicitly present in the catalog.
+    const cpus = priced('cpu',p=>p.socket && Number(p.tdp)>0);
+    const gpus = priced('gpu',p=>Number(p.length)>0 && Number(p.tdp)>0 && Number(p.recommendedPsu)>0 && gpuRank(p)>0);
     const boards = priced('motherboard',p=>p.socket && p.ramType && p.formFactor);
-    const rams = priced('ram',p=>p.type && p.capacity);
-    const storages = priced('storage',p=>p.capacity || /1TB|2TB|500GB/i.test(p.name));
-    const psus = priced('psu',p=>p.wattage);
-    const cases = priced('case',p=>Array.isArray(p.supports) && p.maxGpuLength);
-    const coolers = priced('cooler',p=>Array.isArray(p.sockets));
+    const rams = priced('ram',p=>p.type && Number(p.capacity)>0);
+    const storages = priced('storage',p=>Number(p.capacity)>0 || /\\b(500GB|1TB|2TB)\\b/i.test(p.name));
+    const psus = priced('psu',p=>Number(p.wattage)>0);
+    const cases = priced('case',p=>Array.isArray(p.supports) && Number(p.maxGpuLength)>0);
+    const coolers = priced('cooler',p=>Array.isArray(p.sockets) && p.sockets.length>0);
     const categories = {CPU:cpus.length,GPU:gpus.length,مادربرد:boards.length,RAM:rams.length,SSD:storages.length,پاور:psus.length,کیس:cases.length,خنک‌کننده:coolers.length};
     const noData = Object.entries(categories).filter(([,n])=>!n).map(([k])=>k);
     if (noData.length) {
       $('autoBuildStatus').className='auto-status warn';
-      $('autoBuildStatus').textContent='هنوز برای این دسته‌ها قیمت همراه مشخصات سازگاری کافی در کش نداریم: '+noData.join('، ')+'. اطلاعات قیمت به‌تدریج در نوبت‌های خودکار جمع می‌شود.';
+      $('autoBuildStatus').textContent='برای اسمبل مطمئن هنوز قیمت تازه و مشخصات سازگاری کامل این دسته‌ها در دسترس نیست: '+noData.join('، ')+'. تا وقتی داده کافی نباشد، سیستم حدسی پیشنهاد نمی‌کنم.';
       return;
     }
-    const shares = purpose==='office'
-      ? {cpu:.22,gpu:.12,motherboard:.16,ram:.10,storage:.10,psu:.10,case:.10,cooler:.05}
-      : purpose==='creator'
-      ? {cpu:.24,gpu:.28,motherboard:.13,ram:.10,storage:.09,psu:.08,case:.05,cooler:.03}
-      : {cpu:.20,gpu:.36,motherboard:.13,ram:.08,storage:.07,psu:.08,case:.05,cooler:.03};
     let best=null;
-    const cList=cpus.slice(0,16), gList=gpus.slice(0,18);
+    const cList=cpus.sort((a,b)=>cpuRank(b.item)-cpuRank(a.item));
+    const gList=gpus.sort((a,b)=>gpuRank(b.item)-gpuRank(a.item));
+    const purposeWeight = purpose==='office' ? [0.65,0.25] : purpose==='creator' ? [0.48,0.52] : [0.40,0.60];
     for(const c of cList) for(const g of gList) {
-      const b=boards.find(x=>x.item.socket===c.item.socket && x.price<=budget*shares.motherboard);
-      if(!b) continue;
-      const r=rams.find(x=>x.item.type===b.item.ramType && x.price<=budget*shares.ram);
-      if(!r) continue;
-      const k=cases.find(x=>(x.item.supports||[]).includes(b.item.formFactor) && x.price<=budget*shares.case);
-      if(!k) continue;
-      const cooler=coolers.find(x=>(x.item.sockets||[]).includes(c.item.socket) && x.price<=budget*shares.cooler);
-      if(!cooler) continue;
-      const minimumW=Math.max(gpuPsuFloor(g.item),(g.item.tdp||0)+(c.item.tdp||100)+200);
-      const psu=psus.find(x=>x.item.wattage>=minimumW && x.price<=budget*shares.psu);
-      if(!psu) continue;
-      const st=storages.find(x=>x.price<=budget*shares.storage);
-      if(!st) continue;
-      const total=c.price+g.price+b.price+r.price+k.price+cooler.price+psu.price+st.price;
-      if(total>budget) continue;
-      const perf=(purpose==='office'?cpuRank(c.item)*.65+gpuRank(g.item)*.25:purpose==='creator'?cpuRank(c.item)*.48+gpuRank(g.item)*.52:cpuRank(c.item)*.4+gpuRank(g.item)*.6);
-      const score=perf-(total/budget)*100;
-      if(!best||score>best.score) best={score,total,rows:[c,g,b,r,st,psu,k,cooler]};
+      const compatibleBoards=boards.filter(x=>x.item.socket===c.item.socket &&
+        (!c.item.ramType || c.item.ramType.includes('/') || c.item.ramType===x.item.ramType));
+      for(const b of compatibleBoards) {
+        const ram=rams.filter(x=>x.item.type===b.item.ramType).sort((x,y)=>x.price-y.price)[0];
+        if(!ram) continue;
+        const pcCase=cases.filter(x=>(x.item.supports||[]).includes(b.item.formFactor) &&
+          x.item.maxGpuLength>=g.item.length).sort((x,y)=>x.price-y.price)[0];
+        if(!pcCase) continue;
+        const cooler=coolers.filter(x=>(x.item.sockets||[]).includes(c.item.socket))
+          .sort((x,y)=>x.price-y.price)[0];
+        if(!cooler) continue;
+        const requiredW=Math.max(gpuPsuFloor(g.item),(g.item.tdp||0)+(c.item.tdp||0)+200);
+        const psu=psus.filter(x=>x.item.wattage>=requiredW).sort((x,y)=>x.price-y.price)[0];
+        if(!psu) continue;
+        const storage=storages.slice().sort((x,y)=>x.price-y.price)[0];
+        if(!storage) continue;
+        const total=c.price+g.price+b.price+ram.price+storage.price+psu.price+pcCase.price+cooler.price;
+        if(total>budget) continue;
+        const perf=cpuRank(c.item)*purposeWeight[0]+gpuRank(g.item)*purposeWeight[1];
+        const score=perf-(total/budget)*100;
+        if(!best||score>best.score) best={score,total,rows:[c,g,b,ram,storage,psu,pcCase,cooler]};
+      }
     }
     if(!best) {
       $('autoBuildStatus').className='auto-status error';
-      $('autoBuildStatus').textContent='با قیمت‌های تازه و اطلاعات سازگاری موجود، ترکیب کامل و زیر بودجه پیدا نشد. بودجه را بیشتر کن یا بعد از به‌روزرسانی بعدی دوباره امتحان کن.';
+      $('autoBuildStatus').textContent='با قیمت‌های تازه و اطلاعات ابعادی/سازگاری ثبت‌شده، سیستم کامل زیر این بودجه پیدا نشد. بودجه را بیشتر کن یا پس از تکمیل قیمت‌های بیشتری امتحان کن.';
       return;
     }
     state.selected={};
     best.rows.forEach(row=>{state.selected[row.item.category]={id:row.item.id,price:null};});
     save();renderAll();
     $('autoBuildStatus').className='auto-status';
-    $('autoBuildStatus').innerHTML=`سیستم سازگار پیشنهادی ساخته شد · جمع قیمت کش‌شده: <strong>${money.format(best.total)} تومان</strong>. اندازه دقیق کارت گرافیک و نسخه BIOS را هنگام تأیید نهایی بررسی کن.`;
+    $('autoBuildStatus').innerHTML=`سیستم سازگار پیشنهادی ساخته شد · جمع قیمت کش‌شده: <strong>${money.format(best.total)} تومان</strong>. قیمت و ابعاد نسخه دقیق قطعه را پیش از خرید در فروشگاه دوباره بررسی کن.`;
     $('builder').scrollIntoView({behavior:'smooth',block:'start'});
     toast('سیستم پیشنهادی ساخته شد');
   }
@@ -514,7 +499,7 @@
       save();
       const rows = selectedProducts();
       const total = rows.reduce((sum, row) => sum + (effectivePrice(row.entry, row.product) || 0), 0);
-      const priced = rows.filter((row) => Number(row.entry.price) > 0).length;
+      const priced = rows.filter((row) => effectivePrice(row.entry, row.product) > 0).length;
       $('totalPrice').innerHTML = `${money.format(total)} <small>تومان</small>`;
       $('totalNote').textContent = rows.length - priced ? `${fa.format(rows.length - priced)} قطعه هنوز قیمت ثبت‌شده ندارد؛ جمع بالا ناقص است.` : 'قیمت همه قطعات انتخاب‌شده ثبت شده است.';
     }
