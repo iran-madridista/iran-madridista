@@ -41,7 +41,7 @@ def similarity(query, candidate):
     return max(token_score * 0.8 + seq_score * 0.2, seq_score)
 
 def search_torob(query):
-    params = urllib.parse.urlencode({"q": query, "page": 0, "size": 10, "sort": "popularity"})
+    params = urllib.parse.urlencode({"q": query, "page": 0, "size": 20, "sort": "price", "available": "true", "stock_status": "new"})
     url = "https://api.torob.com/v4/base-product/search/?" + params
     request = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (compatible; PCBuilderIran/1.0; read-only price refresh)",
@@ -61,7 +61,7 @@ def search_torob(query):
             continue
         if price <= 0:
             continue
-        title = row.get("name2") or row.get("name1") or ""
+        title = " ".join(part for part in (row.get("name2") or "", row.get("name1") or "") if part)
         score = similarity(query, title)
         if score < MIN_MATCH:
             continue
@@ -78,13 +78,14 @@ def search_torob(query):
         "matchName": row.get("name2") or row.get("name1") or query,
         "matchScore": round(score, 3),
         "shopText": row.get("shop_text") or "",
+        "condition": row.get("stock_status") or "new",
         "checkedAt": now_iso(),
         "source": "Torob",
     }
 
 def main():
     source = HTML.read_text(encoding="utf-8")
-    match = re.search(r"window\\.PC_BUILDER_DATA\\s*=\\s*(\\{.*?\\});\\s*</script>", source, re.S)
+    match = re.search(r"window\.PC_BUILDER_DATA\s*=\s*(\{.*?\});\s*</script>", source, re.S)
     if not match:
         raise SystemExit("Could not parse PC_BUILDER_DATA from index.html")
     catalog = json.loads(match.group(1))
