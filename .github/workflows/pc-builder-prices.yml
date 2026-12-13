@@ -1,6 +1,13 @@
 name: Refresh PC Builder prices
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/pc-builder/index.html"
+      - "scripts/update_pc_prices.py"
+      - ".github/workflows/pc-builder-prices.yml"
   workflow_dispatch:
   schedule:
     - cron: "7 */6 * * *"
